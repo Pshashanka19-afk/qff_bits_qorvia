@@ -1,6 +1,6 @@
 # Quantum Whisper (Team Qorvia)
 
-IBM Qiskit Fall Fest 2026, BITS Pilani Goa · Novice track · Problem 2: Quantum Whisper
+IBM Qiskit Fall Fest 2026, BITS Pilani Goa  · Problem 2: Quantum Whisper
 
 A working encrypted chat whose key comes from a **Qiskit simulation of the BB84 quantum key distribution protocol**.
 If no key is accepted, no message can be sent. If an eavesdropper is detected, the session is rejected and the chat stays locked.
