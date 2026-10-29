@@ -13,8 +13,9 @@ If no key is accepted, no message can be sent. If an eavesdropper is detected, t
 1. Alice and Bob run BB84 (simulated with Qiskit circuits on AerSimulator).
 2. The app estimates the error rate (QBER) from a random sample of the sifted bits.
 3. If QBER is above 11% (or the sample or key is too small), the session is rejected or fails safely and messaging is blocked on the server.
-4. Otherwise Alice and Bob each derive a 256-bit key with HKDF-SHA256 from their own sifted bits.
-5. Messages are encrypted with AES-256-GCM (fresh 12-byte nonce per message). Bob decrypts with **his own** derived key, so a successful decryption proves the two QKD keys match.
+4. **Reconciliation & Privacy Amplification (Task C):** Alice and Bob correct bit errors using authenticated Cascade parity search, verify with a 64-bit tag, and compress key bits via universal Toeplitz hashing ($L = N_{raw} - \text{leaked} - \lceil N \cdot h(\text{QBER})\rceil - s$).
+5. Derived keys: HKDF-SHA256 turns the amplified bits into a 256-bit AES key. Bob decrypts with his own derived key, verifying matching keys.
+6. Messages are encrypted with AES-256-GCM (fresh 12-byte nonce per message). Bob decrypts with **his own** derived key, so a successful decryption proves the two QKD keys match.
 
 BB84 only distributes the key. It does not encrypt anything by itself.
 
@@ -58,15 +59,27 @@ The 11% value is a commonly cited asymptotic bound for BB84 (Shor and Preskill, 
 
 ![BB84 Lab with Eve](docs/screenshots/s_lab_eve.png)
 
+### Channel Noise Model and False Alarms (Task B)
+An optional Qiskit Aer noise model simulates physical channel and measurement imperfections: single-qubit gate depolarizing errors (`X`, `H`) and measurement readout errors, parameterized by `noise_rate` (default `0.0`).
+
+**Key Security Tradeoff:** Honest channel noise and eavesdroppers both raise QBER. The 11% abort threshold is a fundamental engineering tradeoff:
+- If threshold is set too low: Honest noisy sessions suffer high false-rejection rates (false alarms).
+- If threshold is set too high: Eavesdroppers intercepting a small fraction of qubits can slip through undetected.
+
+Generated plots (in `docs/screenshots/`, generated via `python scripts/generate_noise_plots.py`):
+- `plot_qber_vs_noise.png`: QBER scaling with channel noise in an honest session.
+- `plot_false_rejection.png`: False rejection rate vs noise rate (25 trials per point), illustrating the sharp transition around ~7% noise.
+- `plot_qber_vs_eve_noisy.png`: Additive effect of fixed channel noise (3%) and Eve interception fraction $f$.
+
 ## Security model and limitations
-**Trust model.** Alice's and Bob's devices are trusted. The quantum channel is untrusted: tampering shows up as errors. The classical channel may be read by Eve, but it **must be authenticated**.
+**Trust model.** Alice's and Bob's devices are trusted. The quantum channel is untrusted: tampering shows up as errors. The classical channel may be read by Eve, but is authenticated using HMAC-SHA256 (pre-shared key) so tampering causes immediate rejection.
 
 **This demo does not provide:**
 - Physical photons, fibre, detectors or photon loss. A perfect single-photon source is assumed (real sources can leak via photon-number-splitting).
 - Protection against detector side channels.
-- **Authentication of the classical channel.** It is assumed, so a man-in-the-middle would defeat a real deployment.
+- **Authentication of the classical channel (Task A):** Educational simulation using HMAC-SHA256 with a pre-shared key. Real QKD requires information-theoretic authentication (Wegman-Carter). If classical messages are altered, verification fails and the session is rejected.
 - A finite-key security analysis.
-- Provable privacy amplification: HKDF-SHA256 is a practical stand-in.
+- **Post-Processing Pipeline (Task C):** Educational simulation of standard BB84 post-processing (Cascade-style binary parity search reconciliation, 64-bit verification tag, and universal Toeplitz hash privacy amplification subtracting leaked parity bits and Shannon entropy $N \cdot h(\text{QBER})$). This demonstrates the pipeline conceptually, but is not a full finite-key composable security proof. HKDF-SHA256 is used as the final key derivation step.
 - Information-theoretic message security: AES-256-GCM is computationally secure.
 - Real eavesdroppers: Eve is simulated by our code.
 

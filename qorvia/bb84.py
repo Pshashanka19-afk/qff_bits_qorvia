@@ -20,13 +20,15 @@ import secrets
 
 from qiskit import QuantumCircuit
 from qiskit_aer import AerSimulator
+from qiskit_aer.noise import NoiseModel, depolarizing_error, ReadoutError
 
-from . import config
+from . import classical_auth, config
 from .eve import choose_basis, choose_intercepts
 
 Z, X = 0, 1
 _sim = AerSimulator()
 _rng = random.SystemRandom()
+_NOISE_SIM_CACHE = {}
 
 _STATE_NAMES = {(0, Z): "|0>", (1, Z): "|1>", (0, X): "|+>", (1, X): "|->"}
 
@@ -37,6 +39,33 @@ def basis_name(basis):
 
 def state_name(bit, basis):
     return _STATE_NAMES[(bit, basis)]
+
+
+# ---------------------------------------------------------------- noise model
+def build_noise_model(noise_rate):
+    """Build an Aer noise model with 1-qubit depolarizing error and readout error."""
+    if not noise_rate or noise_rate <= 0:
+        return None
+    nm = NoiseModel()
+    # Depolarizing error on single-qubit gates (X, H)
+    gate_err = depolarizing_error(min(float(noise_rate), 0.75), 1)
+    nm.add_all_qubit_quantum_error(gate_err, ["x", "h"])
+    # Symmetric readout error on measurement
+    nr = min(float(noise_rate), 0.5)
+    ro_err = ReadoutError([[1.0 - nr, nr], [nr, 1.0 - nr]])
+    nm.add_all_qubit_readout_error(ro_err)
+    return nm
+
+
+def get_simulator(noise_rate=0.0):
+    """Return default AerSimulator or cached simulator with noise model."""
+    if not config.ENABLE_NOISE_MODEL or not noise_rate or noise_rate <= 0.0:
+        return _sim
+    key = round(float(noise_rate), 4)
+    if key not in _NOISE_SIM_CACHE:
+        nm = build_noise_model(key)
+        _NOISE_SIM_CACHE[key] = AerSimulator(noise_model=nm)
+    return _NOISE_SIM_CACHE[key]
 
 
 # ---------------------------------------------------------------- circuits
@@ -59,11 +88,12 @@ def measure_into(qc, basis):
     return qc
 
 
-def run_batch(circuits):
+def run_batch(circuits, noise_rate=0.0):
     """Run many 1-qubit circuits (shots=1 each) in one Aer call; return list of 0/1 results."""
     if not circuits:
         return []
-    result = _sim.run(circuits, shots=1).result()
+    sim = get_simulator(noise_rate)
+    result = sim.run(circuits, shots=1).result()
     return [int(next(iter(result.get_counts(i)))) for i in range(len(circuits))]
 
 
@@ -79,16 +109,19 @@ def circuit_drawings():
 
 
 # ---------------------------------------------------------------- protocol
-def run_bb84(n, eve=False, eve_fraction=1.0):
+def run_bb84(n, eve=False, eve_fraction=1.0, noise_rate=0.0, tamper_mitm=None):
     """Run one full BB84 exchange and return everything (for the UI and for the tests).
 
     Steps: Alice prepares -> (Eve intercepts) -> Bob measures -> sifting -> random sample for QBER.
     The sampled bits are removed from the key because they are revealed publicly.
+    Classical communications (bases and sample) are authenticated with HMAC-SHA256.
     """
     if not isinstance(n, int) or isinstance(n, bool) or not config.N_MIN <= n <= config.N_MAX:
         raise ValueError("n must be an integer between %d and %d" % (config.N_MIN, config.N_MAX))
     if not 0.0 <= eve_fraction <= 1.0:
         raise ValueError("eve_fraction must be between 0 and 1")
+    if isinstance(noise_rate, bool) or not isinstance(noise_rate, (int, float)) or not 0.0 <= noise_rate <= 1.0:
+        raise ValueError("noise_rate must be between 0 and 1")
 
     rbit = lambda: secrets.randbelow(2)
     a_bits = [rbit() for _ in range(n)]
@@ -107,7 +140,7 @@ def run_bb84(n, eve=False, eve_fraction=1.0):
             measure_into(qc, e_bases[i])
             stage_a.append(qc)
             idx_a.append(i)
-    for i, v in zip(idx_a, run_batch(stage_a)):
+    for i, v in zip(idx_a, run_batch(stage_a, noise_rate=noise_rate)):
         e_bits[i] = v
 
     # Stage B: the qubit that reaches Bob is Alice's (untouched) or Eve's re-prepared one.
@@ -119,23 +152,77 @@ def run_bb84(n, eve=False, eve_fraction=1.0):
             qc = prepare(a_bits[i], a_bases[i])      # qubit travels unmodified
         measure_into(qc, b_bases[i])                 # Bob measures in HIS basis
         stage_b.append(qc)
-    b_bits = run_batch(stage_b)
+    b_bits = run_batch(stage_b, noise_rate=noise_rate)
 
-    # Sifting: bases are announced publicly (bases only, never bits); keep matching positions.
-    sifted = [i for i in range(n) if a_bases[i] == b_bases[i]]
+    # Classical authentication tracking
+    auth_ok = True
+    auth_error = None
+    auth_tags = {}
 
-    # Parameter estimation: reveal a random sample of sifted bits and compare.
+    # Sifting: bases announced publicly (bases only, never bits); authenticated with HMAC
+    if config.ENABLE_CLASSICAL_AUTH:
+        payload_a, tag_a = classical_auth.sign_bases("alice", a_bases)
+        payload_b, tag_b = classical_auth.sign_bases("bob", b_bases)
+        auth_tags["bases_alice"] = tag_a
+        auth_tags["bases_bob"] = tag_b
+
+        # Simulate MITM tampering on basis announcement if requested
+        if tamper_mitm and tamper_mitm.get("tamper_bases"):
+            payload_a = bytearray(payload_a)
+            payload_a[len(payload_a) // 2] ^= 0x01
+            payload_a = bytes(payload_a)
+        if tamper_mitm and tamper_mitm.get("tamper_tag"):
+            tag_a = "0" * len(tag_a)
+
+        ok_a, rec_a_bases = classical_auth.verify_bases("alice", payload_a, tag_a)
+        ok_b, rec_b_bases = classical_auth.verify_bases("bob", payload_b, tag_b)
+
+        if not (ok_a and ok_b):
+            auth_ok = False
+            auth_error = "Basis announcement HMAC verification failed (man-in-the-middle detected)"
+            rec_a_bases = a_bases
+            rec_b_bases = b_bases
+    else:
+        rec_a_bases = a_bases
+        rec_b_bases = b_bases
+
+    sifted = [i for i in range(n) if rec_a_bases[i] == rec_b_bases[i]]
+
+    # Parameter estimation: reveal a random sample of sifted bits and compare
     sample_size = int(round(config.SAMPLE_FRACTION * len(sifted)))
-    sample_idx = sorted(_rng.sample(sifted, sample_size))
+    sample_idx = sorted(_rng.sample(sifted, sample_size)) if sample_size else []
     sample_set = set(sample_idx)
     mismatches = sum(a_bits[i] != b_bits[i] for i in sample_idx)
     qber = (mismatches / sample_size) if sample_size else None
 
-    # Remaining sifted bits (sample discarded) are the raw key material.
+    # Authenticate sample announcement
+    if config.ENABLE_CLASSICAL_AUTH and auth_ok and sample_size:
+        a_sample_bits = [a_bits[i] for i in sample_idx]
+        b_sample_bits = [b_bits[i] for i in sample_idx]
+        payload_sa, tag_sa = classical_auth.sign_sample("alice", sample_idx, a_sample_bits)
+        payload_sb, tag_sb = classical_auth.sign_sample("bob", sample_idx, b_sample_bits)
+        auth_tags["sample_alice"] = tag_sa
+        auth_tags["sample_bob"] = tag_sb
+
+        # Simulate MITM tampering on sample bits if requested
+        if tamper_mitm and tamper_mitm.get("tamper_sample"):
+            payload_sa = bytearray(payload_sa)
+            payload_sa[len(payload_sa) // 2] ^= 0x01
+            payload_sa = bytes(payload_sa)
+
+        ok_sa, _, _ = classical_auth.verify_sample("alice", payload_sa, tag_sa)
+        ok_sb, _, _ = classical_auth.verify_sample("bob", payload_sb, tag_sb)
+        if not (ok_sa and ok_sb):
+            auth_ok = False
+            auth_error = "Sample announcement HMAC verification failed (man-in-the-middle detected)"
+
+    # Remaining sifted bits (sample discarded) are the raw key material
     key_idx = [i for i in sifted if i not in sample_set]
 
     return {
         "n": n, "eve": eve, "eve_fraction": eve_fraction if eve else 0.0,
+        "noise_rate": float(noise_rate),
+        "auth_ok": auth_ok, "auth_error": auth_error, "auth_tags": auth_tags,
         "a_bits": a_bits, "a_bases": a_bases, "b_bases": b_bases, "b_bits": b_bits,
         "intercepted": intercepted, "e_bases": e_bases, "e_bits": e_bits,
         "sifted": sifted, "sample_idx": sample_idx, "key_idx": key_idx,

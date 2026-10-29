@@ -84,7 +84,9 @@ Q.stage = (function () {
     const items = [
       ["QBER", d.qber === null ? "n/a" : pct(d.qber), good ? "good" : "badp"],
       ["Threshold", pct(d.qber_threshold), ""],
-      ["Sifted", c.sifted, ""], ["Sampled", c.sampled, ""], ["Key bits", c.key_bits, ""],
+      ["Sifted", c.sifted, ""], ["Sampled", c.sampled, ""],
+      ["Leaked parity", (d.leaked_bits || 0) + " b", ""],
+      ["Amplified key", (d.amplified_bits || c.key_bits) + " b", ""],
     ];
     if (d.fingerprints) {
       items.push(["Alice key fp", d.fingerprints.alice, good ? "good" : "badp"]);
@@ -127,6 +129,13 @@ Q.stage = (function () {
       stopEveLoop("alarm");
       caption("Eve's measurements disturbed the qubits, so Alice and Bob's samples disagree. They discard everything. Messaging stays blocked.");
       setChat(false, "rejected", "Messaging blocked. No key was created. Turn Eve off and press Start to try again.");
+    } else if (d.status === "REJECTED_AUTH") {
+      stage.dataset.phase = "rejected";
+      setStatus("bad", "AUTHENTICATION FAILED · " + esc(d.reason) + ". No key was created.");
+      pose("alice", "worried"); pose("bob", "worried");
+      stopEveLoop("alarm");
+      caption("The classical channel was tampered with (man-in-the-middle). HMAC-SHA256 verification failed. Messaging stays locked.");
+      setChat(false, "rejected", "Messaging blocked: classical authentication failed.");
     } else {
       stage.dataset.phase = "failed";
       setStatus("warn", "SESSION FAILED (safe failure) · " + esc(d.reason));

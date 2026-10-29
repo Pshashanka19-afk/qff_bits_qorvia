@@ -48,6 +48,11 @@ def api_config():
         "sample_fraction": config.SAMPLE_FRACTION, "min_sample": config.MIN_SAMPLE,
         "qber_threshold": config.QBER_THRESHOLD, "min_key_bits": config.MIN_KEY_BITS,
         "max_message_chars": config.MAX_MESSAGE_CHARS,
+        "enable_classical_auth": config.ENABLE_CLASSICAL_AUTH,
+        "enable_noise_model": config.ENABLE_NOISE_MODEL,
+        "noise_rate": config.NOISE_RATE,
+        "enable_reconciliation": config.ENABLE_RECONCILIATION,
+        "enable_privacy_amplification": config.ENABLE_PRIVACY_AMPLIFICATION,
     })
 
 
@@ -57,11 +62,20 @@ def api_session():
     n = d.get("n", config.N_DEFAULT)
     eve = d.get("eve", False)
     frac = d.get("eve_fraction", 1.0)
+    noise_rate = d.get("noise_rate", config.NOISE_RATE)
+    tamper_mitm = d.get("tamper_mitm", None)
+
     if not isinstance(eve, bool):
         raise ValueError("eve must be true or false")
     if isinstance(frac, bool) or not isinstance(frac, (int, float)):
         raise ValueError("eve_fraction must be a number between 0 and 1")
-    s = session.create_session(n, eve=eve, eve_fraction=float(frac))
+    if isinstance(noise_rate, bool) or not isinstance(noise_rate, (int, float)) or not 0 <= noise_rate <= 1:
+        raise ValueError("noise_rate must be a number between 0 and 1")
+    if tamper_mitm is not None and not isinstance(tamper_mitm, dict):
+        raise ValueError("tamper_mitm must be an object or null")
+
+    s = session.create_session(n, eve=eve, eve_fraction=float(frac),
+                               noise_rate=float(noise_rate), tamper_mitm=tamper_mitm)
     return jsonify(session.public_view(s))
 
 
@@ -96,4 +110,9 @@ def api_circuits():
 @app.post("/api/experiment")
 def api_experiment():
     d = _body()
-    return jsonify(experiments.run_sweep(d.get("n", 256), d.get("fractions"), d.get("repeats", 3)))
+    return jsonify(experiments.run_sweep(
+        d.get("n", 256),
+        d.get("fractions"),
+        d.get("repeats", 3),
+        noise_rate=d.get("noise_rate", 0.0),
+    ))

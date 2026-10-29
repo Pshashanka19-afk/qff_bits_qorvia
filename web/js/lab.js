@@ -65,7 +65,8 @@ Q.lab = (function () {
     $("count-sifted").textContent = d.counts.sifted;
     $("count-sampled").textContent = d.counts.sampled;
     $("count-mismatch").textContent = d.counts.mismatches;
-    $("count-keybits").textContent = d.counts.key_bits;
+    if ($("count-leaked")) $("count-leaked").textContent = (d.leaked_bits || 0) + " bits";
+    if ($("count-amplified")) $("count-amplified").textContent = (d.amplified_bits || d.counts.key_bits || 0) + " bits";
     const g = $("qber-gauge"); g.innerHTML = ""; g.appendChild(gauge(d.qber, d.qber_threshold));
     $("qber-explain").textContent = d.params.eve
       ? "Eve attacked " + Math.round(d.params.eve_fraction * 100) + "% of the qubits. Theory for intercept-resend: about 25% × that fraction (" + pct(0.25 * d.params.eve_fraction) + ")."
@@ -107,6 +108,13 @@ Q.lab = (function () {
         const code = document.createElement("div"); const cc = document.createElement("code");
         cc.textContent = "nonce " + c.nonce_hex + "  ct " + c.ciphertext_hex + "  tag " + c.tag_hex; code.appendChild(cc); box.appendChild(code);
       });
+      if (v.auth_tags && Object.keys(v.auth_tags).length > 0) {
+        const hAuth = document.createElement("h4"); hAuth.textContent = "Classical Channel HMAC-SHA256 Tags (publicly visible, verified with pre-shared key)"; box.appendChild(hAuth);
+        Object.keys(v.auth_tags).forEach(function (k) {
+          const code = document.createElement("div"); const cc = document.createElement("code");
+          cc.textContent = k + ": " + v.auth_tags[k]; code.appendChild(cc); box.appendChild(code);
+        });
+      }
     } catch (e) { box.textContent = e.message; }
   }
 
@@ -159,9 +167,10 @@ Q.lab = (function () {
     btn.disabled = true; st.textContent = "Running real BB84 simulations…";
     try {
       const n = parseInt($("exp-n").value, 10), repeats = parseInt($("exp-repeats").value, 10);
-      const r = await Q.api.experiment({ n: n, repeats: repeats, fractions: [0, 0.25, 0.5, 0.75, 1] });
+      const nr = $("exp-noise-slider") ? parseInt($("exp-noise-slider").value, 10) / 100 : 0.0;
+      const r = await Q.api.experiment({ n: n, repeats: repeats, fractions: [0, 0.25, 0.5, 0.75, 1], noise_rate: nr });
       const box = $("exp-chart"); box.innerHTML = ""; box.appendChild(chart(r.points, r.n, r.repeats));
-      table($("exp-table"), ["f (Eve intercepts)", "Measured error rate (sifted)", "Mean sampled QBER", "Theory 0.25 × f"],
+      table($("exp-table"), ["f (Eve intercepts)", "Measured error rate (sifted)", "Mean sampled QBER", "Combined Theory"],
         r.points.map(function (p) { return [p.f, pct(p.error_rate_sifted_mean), pct(p.qber_sample_mean), pct(p.qber_theory)]; }));
       st.textContent = "Done. Values change every run because everything is random.";
     } catch (e) { st.textContent = e.message; }
@@ -171,6 +180,12 @@ Q.lab = (function () {
   function init() {
     $("btn-eve-view").addEventListener("click", showEveView);
     $("btn-run-experiment").addEventListener("click", runExperiment);
+    const nSlider = $("exp-noise-slider");
+    if (nSlider) {
+      nSlider.addEventListener("input", function () {
+        $("exp-noise-out").textContent = nSlider.value + "%";
+      });
+    }
   }
   return { init: init, render: render, loadCircuits: loadCircuits };
 })();

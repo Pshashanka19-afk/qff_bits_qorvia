@@ -85,7 +85,8 @@
       <div class="card stat"><div class="k">After sifting</div><div id="count-sifted" class="v">–</div></div>
       <div class="card stat"><div class="k">Sampled (revealed)</div><div id="count-sampled" class="v">–</div></div>
       <div class="card stat"><div class="k">Mismatches</div><div id="count-mismatch" class="v">–</div></div>
-      <div class="card stat"><div class="k">Key bits kept</div><div id="count-keybits" class="v">–</div></div>
+      <div class="card stat"><div class="k">Reconciled leaked</div><div id="count-leaked" class="v">–</div></div>
+      <div class="card stat"><div class="k">Amplified key length</div><div id="count-amplified" class="v">–</div></div>
     </div>
     <div class="two">
       <div class="card">
@@ -178,9 +179,13 @@
   <div class="card controls-row">
     <label class="sel">Qubits per run <select id="exp-n"><option>128</option><option selected>256</option><option>512</option></select></label>
     <label class="sel">Runs per point <select id="exp-repeats"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label>
+    <label class="sel">Aer Noise: <output id="exp-noise-out">0%</output>
+      <input type="range" id="exp-noise-slider" min="0" max="12" value="0" step="1" style="vertical-align:middle; width:90px; margin-left:6px;">
+    </label>
     <button id="btn-run-experiment" class="btn primary">Run experiment</button>
     <span id="exp-status" class="muted"></span>
   </div>
+  <p class="muted" style="margin: 6px 12px;"><b>Tradeoff insight:</b> Honest channel noise and eavesdroppers both raise QBER. The 11% abort threshold balances false rejections on noisy channels against catching eavesdroppers.</p>
   <div class="card"><div id="exp-chart"></div></div>
   <div class="card scroll"><table id="exp-table" class="tbl"></table></div>
 </section>

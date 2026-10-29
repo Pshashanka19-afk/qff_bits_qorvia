@@ -16,3 +16,20 @@ TAG_BYTES = 16            # AES-GCM authentication tag
 HKDF_INFO = b"qorvia-whisper-v1"   # context label bound into the derived key
 
 MAX_MESSAGE_CHARS = 500
+
+# ----------------- Task A: Classical Channel Authentication -----------------
+# Educational simulation of authenticated classical channel using HMAC-SHA256
+# with a pre-shared secret (in real QKD, Wegman-Carter polynomial MAC is used).
+ENABLE_CLASSICAL_AUTH = True
+AUTH_SECRET = b"qorvia-preshared-auth-key-2026-bits"
+
+# ----------------- Task B: Noise Model -----------------
+# Depolarizing + readout noise on AerSimulator
+ENABLE_NOISE_MODEL = True
+NOISE_RATE = 0.0          # default 0.0 (noise-free simulation)
+
+# ----------------- Task C: Error Correction & Privacy Amplification --------
+# Parity-search reconciliation (Cascade-style) and Toeplitz universal hashing
+ENABLE_RECONCILIATION = True
+ENABLE_PRIVACY_AMPLIFICATION = True
+SECURITY_MARGIN = 32      # safety margin in bits for privacy amplification
