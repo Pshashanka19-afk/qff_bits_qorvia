@@ -1,0 +1,6 @@
+# Tested with: qiskit 2.6.1, qiskit-aer 0.18.2, cryptography 46.0.6
+qiskit
+qiskit-aer
+cryptography
+flask
+pytest

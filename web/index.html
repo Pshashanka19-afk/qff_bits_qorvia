@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qorvia · Quantum Whisper</title>
+<link rel="stylesheet" href="/web/css/style.css">
+</head>
+<body data-view="story" data-eve="off">
+
+<div id="sim-banner">SIMULATION: not a physical quantum link. Eve is simulated by our code. The classical channel is assumed to be authenticated.</div>
+
+<!-- ============ INTRO (skippable) ============ -->
+<div id="intro" class="intro" aria-label="Intro">
+  <div id="intro-stage"></div>
+  <button id="btn-skip-intro" class="skip">Skip ▸</button>
+</div>
+
+<header class="topbar">
+  <div class="brand"><span class="logo">◈</span> Qorvia <small>Quantum Whisper</small></div>
+  <nav>
+    <button class="tab active" data-view="story">Story</button>
+    <button class="tab" data-view="lab">BB84 Lab</button>
+    <button class="tab" data-view="trust">Trust &amp; limits</button>
+    <button class="tab" data-view="exp">Experiment Lab</button>
+  </nav>
+</header>
+
+<main>
+<!-- ============ STORY ============ -->
+<section id="view-story" class="view active">
+  <div id="status-banner" class="status idle">Press “Start sending message” to create a secret key with BB84.</div>
+  <div id="mini-stats" class="mini-stats"></div>
+
+  <div id="stage" class="stage" data-phase="idle">
+    <div class="char-wrap"><div id="alice" class="char"></div><div class="name">Alice</div></div>
+
+    <div id="channel" class="channel">
+      <div class="channel-label">public channel</div>
+      <div id="qubit-lane" class="lane">
+        <div class="lane-line"></div>
+        <div id="eve-wrap" class="eve-wrap"><div id="eve" class="char"></div><div class="name small">Eve</div></div>
+      </div>
+      <div class="lane-note">Moving dots are an illustration. The real states and results are in the BB84 Lab tab.</div>
+      <div class="controls">
+        <label class="switch"><input type="checkbox" id="toggle-eve"><span class="track"></span> Eavesdropper (Eve)</label>
+        <div id="eve-frac-row" class="frac-row" hidden>
+          Eve attacks <output id="eve-frac-out">100%</output> of qubits
+          <input type="range" id="slider-eve-fraction" min="5" max="100" value="100" step="5">
+        </div>
+        <label class="sel">Qubits
+          <select id="select-n"><option value="256">256</option><option value="1024">1024</option><option value="2048" selected>2048</option></select>
+        </label>
+        <button id="btn-start" class="btn primary big">Start sending message</button>
+      </div>
+    </div>
+
+    <div class="char-wrap"><div id="bob" class="char"></div><div class="name">Bob</div></div>
+  </div>
+
+  <ol id="stepper" class="stepper">
+    <li>Prepare</li><li>Transmit</li><li>Measure</li><li>Sift</li><li>Sample</li><li>Decide</li>
+  </ol>
+  <p id="caption" class="caption">BB84 creates a shared key. The message itself is encrypted afterwards with AES-256-GCM.</p>
+
+  <section id="chat" class="chat locked">
+    <div id="chat-lock-note" class="lock-note">Chat is locked until a key is accepted.</div>
+    <div class="chat-input">
+      <select id="sender-select" aria-label="Sender"><option value="alice">Alice → Bob</option><option value="bob">Bob → Alice</option></select>
+      <textarea id="msg-input" maxlength="500" rows="2" placeholder="Type a message…" disabled></textarea>
+      <button id="btn-send" class="btn primary" disabled>Send encrypted ▸</button>
+    </div>
+    <div id="chat-log" class="chat-log"></div>
+  </section>
+</section>
+
+<!-- ============ LAB ============ -->
+<section id="view-lab" class="view">
+  <h2>BB84 Lab</h2>
+  <p id="lab-empty" class="muted">No session yet. Go to the Story tab and press “Start sending message”.</p>
+  <div id="lab-body" hidden>
+    <div id="lab-status" class="status idle"></div>
+    <div class="cards">
+      <div class="card stat"><div class="k">Qubits sent</div><div id="count-sent" class="v">–</div></div>
+      <div class="card stat"><div class="k">After sifting</div><div id="count-sifted" class="v">–</div></div>
+      <div class="card stat"><div class="k">Sampled (revealed)</div><div id="count-sampled" class="v">–</div></div>
+      <div class="card stat"><div class="k">Mismatches</div><div id="count-mismatch" class="v">–</div></div>
+      <div class="card stat"><div class="k">Key bits kept</div><div id="count-keybits" class="v">–</div></div>
+    </div>
+    <div class="two">
+      <div class="card">
+        <h3>QBER (quantum bit error rate)</h3>
+        <div id="qber-gauge"></div>
+        <p class="muted" id="qber-explain"></p>
+        <h3>Key fingerprints</h3>
+        <p class="muted">Short labels derived from each side's key. Equal fingerprints mean equal keys. The key itself is never shown.</p>
+        <div class="fps"><span>Alice <code id="fp-alice">–</code></span><span>Bob <code id="fp-bob">–</code></span></div>
+      </div>
+      <div class="card">
+        <h3>Reading the table</h3>
+        <ul class="plain">
+          <li><b>Basis match</b> (green): Alice and Bob used the same basis, so the bit is kept (sifting).</li>
+          <li><b>Error</b> (red): the bits differ even though the bases matched. Without Eve this never happens in this noise-free simulation.</li>
+          <li>With Eve on, extra columns show Eve's guessed basis and result. When her basis is wrong, Bob's matching-basis result is wrong half the time.</li>
+          <li>Showing the first 16 of the qubits. Revealed sample bits are discarded from the key.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card scroll"><h3>Protocol table (first 16 qubits)</h3><table id="protocol-table" class="tbl"></table></div>
+    <div class="card scroll"><h3>Publicly revealed sample bits (first 16, discarded afterwards)</h3><table id="sample-table" class="tbl"></table></div>
+    <div class="card">
+      <h3>What an eavesdropper on the public channel can see</h3>
+      <button id="btn-eve-view" class="btn">Show public data</button>
+      <div id="eve-view" class="eve-view"></div>
+    </div>
+    <div class="card"><h3>Qiskit circuits used</h3><p class="muted">Each qubit is one 1-qubit circuit run on AerSimulator with a single shot. Measuring in the X basis means applying H before the Z measurement.</p><div id="circuits"></div></div>
+  </div>
+</section>
+
+<!-- ============ TRUST ============ -->
+<section id="view-trust" class="view">
+  <h2>Trust model and limitations</h2>
+  <div class="status warn">Educational simulation. This is <b>not</b> physically secure quantum key distribution.</div>
+  <div class="two">
+    <div class="card">
+      <h3>What is trusted</h3>
+      <table class="tbl small">
+        <tr><th>Entity</th><th>Trusted?</th><th>Notes</th></tr>
+        <tr><td>Alice's and Bob's devices</td><td>Yes</td><td>Must be honest, uncompromised, with good randomness</td></tr>
+        <tr><td>Quantum channel</td><td>No</td><td>Eve may measure or replace qubits; this shows up as errors (QBER)</td></tr>
+        <tr><td>Classical channel</td><td>For secrecy: no. For authenticity: yes</td><td>Eve may read it but must not modify or impersonate it. <b>This demo assumes that and does not implement authentication.</b></td></tr>
+        <tr><td>The simulator</td><td>Yes, by construction</td><td>Alice, Bob and Eve all run inside one program</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>What this demo does not claim</h3>
+      <ul class="plain" id="limitations-list">
+        <li>No physical photons, fibre, detectors or photon loss.</li>
+        <li>A perfect single-photon source is assumed. Real sources can leak through photon-number-splitting attacks.</li>
+        <li>No detector side-channels (for example blinding attacks).</li>
+        <li>The 11% abort threshold is a commonly cited asymptotic bound used as a demo parameter. There is no finite-key security analysis.</li>
+        <li>No authentication of the classical channel, so a man-in-the-middle could defeat a real deployment.</li>
+        <li>HKDF-SHA256 is a practical key-derivation step. It is not provable privacy amplification.</li>
+        <li>Messages use AES-256-GCM, which gives computational security, not information-theoretic security.</li>
+        <li>Measurement outcomes come from a pseudo-random simulator. Eve is code we wrote.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="card scroll">
+    <h3>Simulated vs real</h3>
+    <table class="tbl small">
+      <tr><th>Component</th><th>Implementation here</th><th>Honest label</th></tr>
+      <tr><td>State preparation and measurements</td><td>Qiskit circuits (X, H, measure) on AerSimulator</td><td>Quantum simulation on a classical computer</td></tr>
+      <tr><td>Alice's and Bob's bits and bases</td><td>Python <code>secrets</code> (OS randomness)</td><td>Classical randomness</td></tr>
+      <tr><td>Eve</td><td>Intercept-resend implemented with circuits</td><td>Simulated attacker</td></tr>
+      <tr><td>Key derivation</td><td>HKDF-SHA256</td><td>Practical stand-in for privacy amplification</td></tr>
+      <tr><td>Message encryption</td><td>AES-256-GCM, fresh 12-byte nonce per message</td><td>Standard authenticated encryption</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h3>The protocol in one paragraph</h3>
+    <p>Alice encodes random bits in randomly chosen bases (Z or X) on single qubits. Bob measures in his own random bases. They publicly compare <i>bases only</i> and keep the positions where the bases matched (sifting, about half). They reveal a random sample of the kept bits and compute the error rate (QBER). If an eavesdropper measured the qubits, wrong-basis guesses disturb them and the QBER rises to about 25% for full interception. Above the threshold the key is thrown away. Otherwise the remaining bits are turned into a 256-bit key and used with AES-256-GCM. BB84 only distributes the key. It does not encrypt the message.</p>
+  </div>
+  <div class="card">
+    <h3>References (verify exact details before citing)</h3>
+    <ul class="plain">
+      <li>C. H. Bennett and G. Brassard (1984), “Quantum cryptography: Public key distribution and coin tossing”.</li>
+      <li>P. W. Shor and J. Preskill (2000), “Simple proof of security of the BB84 quantum key distribution protocol”, Physical Review Letters.</li>
+      <li>N. Gisin, G. Ribordy, W. Tittel and H. Zbinden (2002), “Quantum cryptography”, Reviews of Modern Physics.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ EXPERIMENT ============ -->
+<section id="view-exp" class="view">
+  <h2>Experiment Lab</h2>
+  <p class="muted">Hypothesis: if Eve intercepts a fraction <i>f</i> of the qubits, the error rate on the sifted bits is about 0.25 × <i>f</i>. This page runs real BB84 simulations at several values of <i>f</i> and plots what was <b>measured</b> next to the theory line.</p>
+  <div class="card controls-row">
+    <label class="sel">Qubits per run <select id="exp-n"><option>128</option><option selected>256</option><option>512</option></select></label>
+    <label class="sel">Runs per point <select id="exp-repeats"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label>
+    <button id="btn-run-experiment" class="btn primary">Run experiment</button>
+    <span id="exp-status" class="muted"></span>
+  </div>
+  <div class="card"><div id="exp-chart"></div></div>
+  <div class="card scroll"><table id="exp-table" class="tbl"></table></div>
+</section>
+</main>
+
+<footer class="foot">Team Qorvia · IBM Qiskit Fall Fest 2026 · BITS Pilani, Goa · Educational simulation</footer>
+
+<script src="/web/js/api.js"></script>
+<script src="/web/js/characters.js"></script>
+<script src="/web/js/stage.js"></script>
+<script src="/web/js/lab.js"></script>
+<script src="/web/js/intro.js"></script>
+<script src="/web/js/main.js"></script>
+</body>
+</html>

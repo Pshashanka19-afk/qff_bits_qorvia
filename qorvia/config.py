@@ -1,0 +1,18 @@
+"""All tunable constants in one place. Judges may ask about each of these."""
+
+N_DEFAULT = 2048          # qubits sent per session
+N_MIN = 64                # smallest allowed n
+N_MAX = 4096              # largest allowed n
+
+SAMPLE_FRACTION = 0.25    # fraction of sifted bits revealed to estimate QBER (then discarded)
+MIN_SAMPLE = 64           # a smaller sample gives too noisy a QBER estimate -> session FAILS
+QBER_THRESHOLD = 0.11     # abort above this. Commonly cited asymptotic bound for BB84
+                          # (Shor-Preskill 2000). A demo threshold, NOT a finite-key guarantee.
+MIN_KEY_BITS = 256        # minimum remaining key bits before key derivation (AES-256)
+
+KEY_BYTES = 32            # AES-256
+NONCE_BYTES = 12          # AES-GCM nonce
+TAG_BYTES = 16            # AES-GCM authentication tag
+HKDF_INFO = b"qorvia-whisper-v1"   # context label bound into the derived key
+
+MAX_MESSAGE_CHARS = 500

@@ -1,1 +1,104 @@
-# qff_bits_qorvia
+# Quantum Whisper (Team Qorvia)
+
+IBM Qiskit Fall Fest 2026, BITS Pilani Goa · Novice track · Problem 2: Quantum Whisper
+
+A working encrypted chat whose key comes from a **Qiskit simulation of the BB84 quantum key distribution protocol**.
+If no key is accepted, no message can be sent. If an eavesdropper is detected, the session is rejected and the chat stays locked.
+
+> **This is an educational simulation. It is not physically secure QKD.** See "Security model and limitations".
+
+![Accepted session with a delivered message](docs/screenshots/s_delivered.png)
+
+## Overview
+1. Alice and Bob run BB84 (simulated with Qiskit circuits on AerSimulator).
+2. The app estimates the error rate (QBER) from a random sample of the sifted bits.
+3. If QBER is above 11% (or the sample or key is too small), the session is rejected or fails safely and messaging is blocked on the server.
+4. Otherwise Alice and Bob each derive a 256-bit key with HKDF-SHA256 from their own sifted bits.
+5. Messages are encrypted with AES-256-GCM (fresh 12-byte nonce per message). Bob decrypts with **his own** derived key, so a successful decryption proves the two QKD keys match.
+
+BB84 only distributes the key. It does not encrypt anything by itself.
+
+## Quantum computing component
+- One 1-qubit Qiskit circuit per qubit, run on `AerSimulator` with a single shot (`qorvia/bb84.py`).
+- **Preparation:** `X` for bit 1, then `H` for the X basis. This gives |0>, |1>, |+>, |->.
+- **Measurement:** `H` before measuring when Bob (or Eve) chooses the X basis, then a Z measurement.
+- **Eve (intercept-resend):** she measures in a random basis with a circuit and prepares a new qubit from her result with another circuit. She can attack a chosen fraction of the qubits.
+- **Sifting:** keep positions where Alice's and Bob's bases match (about half). **Sampling:** a random 25% of the sifted bits is revealed and compared, then discarded.
+
+| What | How it is done here | Honest label |
+|---|---|---|
+| States, gates, measurements | Qiskit circuits on AerSimulator | Quantum simulation on a classical computer |
+| Alice's and Bob's bits and bases | Python `secrets` | Classical randomness |
+| Measurement outcomes | Simulator's pseudo-random generator | Not true quantum randomness |
+| Eve | Code we wrote | Simulated attacker |
+
+### Parameters
+`n` = 2048 qubits by default (64 to 4096 allowed) · sample fraction 25% · minimum sample 64 bits · abort threshold 11% · minimum key 256 bits · shots = 1. See `qorvia/config.py`.
+The 11% value is a commonly cited asymptotic bound for BB84 (Shor and Preskill, 2000), used here as a demo parameter, **not** a finite-key security proof.
+
+## Experiments
+**Hypothesis:** with intercept-resend on a fraction f of the qubits, the error rate on sifted bits is about 0.25 × f (0% with no Eve, 25% with full interception). With k sampled bits, a full attack goes unnoticed with probability (3/4)^k.
+
+**Method:** real BB84 runs at several values of f (Experiment Lab tab, or `python scripts/measure.py`).
+
+**Results from one development run** (Python 3.12, Qiskit 2.6.1, Aer 0.18.2; numbers change every run, so re-run and paste your own):
+
+| Run | Status | Sifted | Sample | Mismatches | QBER |
+|---|---|---|---|---|---|
+| n=2048, no Eve | ACCEPTED | 1032 | 258 | 0 | 0.0% |
+| n=2048, Eve attacks all | REJECTED_HIGH_QBER | 990 | 248 | 60 | 24.2% |
+
+| f | Measured (n=512, 3 runs) | Theory 0.25 × f |
+|---|---|---|
+| 0.00 | 0.0% | 0.0% |
+| 0.25 | 5.3% | 6.2% |
+| 0.50 | 10.7% | 12.5% |
+| 0.75 | 18.2% | 18.8% |
+| 1.00 | 22.4% | 25.0% |
+
+![BB84 Lab with Eve](docs/screenshots/s_lab_eve.png)
+
+## Security model and limitations
+**Trust model.** Alice's and Bob's devices are trusted. The quantum channel is untrusted: tampering shows up as errors. The classical channel may be read by Eve, but it **must be authenticated**.
+
+**This demo does not provide:**
+- Physical photons, fibre, detectors or photon loss. A perfect single-photon source is assumed (real sources can leak via photon-number-splitting).
+- Protection against detector side channels.
+- **Authentication of the classical channel.** It is assumed, so a man-in-the-middle would defeat a real deployment.
+- A finite-key security analysis.
+- Provable privacy amplification: HKDF-SHA256 is a practical stand-in.
+- Information-theoretic message security: AES-256-GCM is computationally secure.
+- Real eavesdroppers: Eve is simulated by our code.
+
+Safe failure is built in: a high QBER rejects the session even for a small sample (aborting is always safe); a small sample, a short key, or mismatching derived keys fail the session. There is no padding, no fallback key and no key reuse. Keys never leave the server process; the browser only sees fingerprints, nonces, ciphertext and tags.
+
+## Setup and run (Windows PowerShell)
+```powershell
+cd path\to\qff_bits_Qorvia
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m pytest -q          # expect all tests to pass
+python run.py                # then open http://127.0.0.1:5000
+```
+macOS / Linux: `source .venv/bin/activate` instead of the Activate script.
+
+Use the app: Story tab → choose Eve on/off → **Start sending message** → (if accepted) type a message → Enter. Other tabs: **BB84 Lab** (protocol table, QBER gauge, circuits, what Eve can see), **Trust & limits**, **Experiment Lab**.
+Add `?fast` to the URL to shorten animations, `?nointro` to skip the intro.
+
+## Project structure
+```
+qorvia/        Python core: config, bb84, eve, keyderive, crypto, session, experiments, server (Flask routes)
+web/           index.html, css/style.css, js/ (api, characters, stage, lab, intro, main)
+tests/         pytest suite (BB84, crypto, sessions, API)
+scripts/       measure.py (real numbers), ui_smoke_test.py (optional browser test)
+docs/          demo_script.md, screenshots/
+```
+
+## Original work vs third-party
+See [NOTES.md](NOTES.md). Libraries: Qiskit, Qiskit Aer, cryptography, Flask, pytest. All illustrations are our own SVG drawings. Code was written with AI assistance and tested by the author (details in NOTES.md).
+
+## References (verify exact details before citing)
+- C. H. Bennett and G. Brassard (1984), "Quantum cryptography: Public key distribution and coin tossing".
+- P. W. Shor and J. Preskill (2000), "Simple proof of security of the BB84 quantum key distribution protocol", Physical Review Letters.
+- N. Gisin, G. Ribordy, W. Tittel and H. Zbinden (2002), "Quantum cryptography", Reviews of Modern Physics.
