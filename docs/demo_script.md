@@ -6,7 +6,7 @@
    python run.py
    ```
 2. Open in your browser:
-   **`http://127.0.0.1:5000/?fast`**  *(The `?fast` parameter ensures snappy animations so you don't waste precious pitch time).*
+   **[https://qff-bits-qorvia-4.onrender.com/?fast](https://qff-bits-qorvia-4.onrender.com/?fast)** (or locally: `http://127.0.0.1:5000/?fast`)  *(The `?fast` parameter ensures snappy animations so you don't waste precious pitch time).*
 3. Press **Skip ▸** on the intro to jump straight to the stage.
 
 ---

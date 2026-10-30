@@ -3,6 +3,9 @@
 
 **IBM Qiskit Fall Fest 2026, BITS Pilani Goa** · *Problem 2: Quantum Whisper*
 
+🚀 **Live Interactive Demo:** [https://qff-bits-qorvia-4.onrender.com](https://qff-bits-qorvia-4.onrender.com)  
+*(⚡ Fast Pitch Review: [https://qff-bits-qorvia-4.onrender.com/?fast](https://qff-bits-qorvia-4.onrender.com/?fast))*
+
 ---
 
 > ### *"What if the laws of quantum mechanics could guarantee your privacy—even when the wire is tapped, the attacker is listening, and the channel is noisy?"*
