@@ -55,26 +55,32 @@ def plot_a_qber_vs_noise():
 
 
 def plot_b_false_rejection():
-    print("Generating Plot (b): False Rejection Rate vs Noise Rate (25 trials/pt)...")
-    noise_rates = [0.0, 0.02, 0.04, 0.06, 0.07, 0.08, 0.09, 0.10, 0.12]
-    trials_per_point = 25
-    n = 512
-    rejection_rates = []
+    print("Generating Plot (b): Full-Session False Rejection Rate vs Noise Rate (20 trials/pt, n=2048)...")
+    noise_rates = [0.0, 0.005, 0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.06]
+    trials_per_point = 20
+    n = 2048
+    full_rejection_rates = []
+    qber_abort_rates = []
 
     for nr in noise_rates:
         rejections = 0
+        qber_aborts = 0
         for _ in range(trials_per_point):
-            r = bb84.run_bb84(n, eve=False, noise_rate=nr)
-            if r["qber"] is not None and r["qber"] > config.QBER_THRESHOLD:
+            s = session.create_session(n=n, eve=False, noise_rate=nr)
+            if s.status != session.ACCEPTED:
                 rejections += 1
-        rejection_rates.append(rejections / trials_per_point)
+            if s.result.get("qber") is not None and s.result["qber"] > config.QBER_THRESHOLD:
+                qber_aborts += 1
+        full_rejection_rates.append(rejections / trials_per_point)
+        qber_abort_rates.append(qber_aborts / trials_per_point)
 
     plt.figure(figsize=(8, 4.8), dpi=150)
-    plt.plot(np.array(noise_rates) * 100, np.array(rejection_rates) * 100, "s-", color="#f43f5e", linewidth=2.5, markersize=7, label="Honest Rejection Rate")
-    plt.axvline(x=7.0, color="#f59e0b", linestyle=":", linewidth=2, label="Critical Transition (~7% noise)")
-    plt.title("Honest-Session False Rejection Rate vs Channel Noise (25 trials/pt)", fontsize=13, fontweight="bold")
+    plt.plot(np.array(noise_rates) * 100, np.array(full_rejection_rates) * 100, "s-", color="#f43f5e", linewidth=2.5, markersize=7, label="Full Session Rejection (L < 256 or Abort)")
+    plt.plot(np.array(noise_rates) * 100, np.array(qber_abort_rates) * 100, "o--", color="#6366f1", linewidth=2, markersize=6, label="QBER > 11% Abort Only")
+    plt.axvline(x=2.2, color="#f59e0b", linestyle=":", linewidth=2, label="Post-Processing Cutoff (~2.2% at n=2048)")
+    plt.title("Honest Session Rejection vs Channel Noise (n=2048, 20 trials/pt)", fontsize=13, fontweight="bold")
     plt.xlabel("Channel Noise Rate (%)", fontsize=11)
-    plt.ylabel("False Alarm / Rejection Rate (%)", fontsize=11)
+    plt.ylabel("Session Rejection Rate (%)", fontsize=11)
     plt.ylim(-5, 105)
     plt.grid(True, linestyle=":", alpha=0.6)
     plt.legend(frameon=True)

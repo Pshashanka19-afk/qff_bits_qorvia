@@ -15,6 +15,7 @@ What is simulated: the quantum states and measurements (by Aer, a classical prog
 What is NOT real: no photons, no fibre, no detectors. Randomness of Alice/Bob/Eve choices
 comes from the OS (secrets); measurement outcomes come from the simulator's pseudo-random generator.
 """
+import json
 import random
 import secrets
 
@@ -109,7 +110,7 @@ def circuit_drawings():
 
 
 # ---------------------------------------------------------------- protocol
-def run_bb84(n, eve=False, eve_fraction=1.0, noise_rate=0.0, tamper_mitm=None):
+def run_bb84(n, eve=False, eve_fraction=1.0, noise_rate=0.0, tamper_mitm=None, session_id=None):
     """Run one full BB84 exchange and return everything (for the UI and for the tests).
 
     Steps: Alice prepares -> (Eve intercepts) -> Bob measures -> sifting -> random sample for QBER.
@@ -161,21 +162,28 @@ def run_bb84(n, eve=False, eve_fraction=1.0, noise_rate=0.0, tamper_mitm=None):
 
     # Sifting: bases announced publicly (bases only, never bits); authenticated with HMAC
     if config.ENABLE_CLASSICAL_AUTH:
-        payload_a, tag_a = classical_auth.sign_bases("alice", a_bases)
-        payload_b, tag_b = classical_auth.sign_bases("bob", b_bases)
+        payload_a, tag_a = classical_auth.sign_bases("alice", a_bases, session_id=session_id, counter=1)
+        payload_b, tag_b = classical_auth.sign_bases("bob", b_bases, session_id=session_id, counter=2)
         auth_tags["bases_alice"] = tag_a
         auth_tags["bases_bob"] = tag_b
 
         # Simulate MITM tampering on basis announcement if requested
         if tamper_mitm and tamper_mitm.get("tamper_bases"):
-            payload_a = bytearray(payload_a)
-            payload_a[len(payload_a) // 2] ^= 0x01
-            payload_a = bytes(payload_a)
+            # Alter a basis digit while maintaining valid JSON structure
+            try:
+                bases_list = json.loads(payload_a.decode("utf-8"))
+                if bases_list:
+                    bases_list[0] = 1 - bases_list[0]
+                    payload_a = json.dumps(bases_list, separators=(",", ":")).encode("utf-8")
+                else:
+                    payload_a = b"[1]"
+            except Exception:
+                payload_a = b"[1,0]"
         if tamper_mitm and tamper_mitm.get("tamper_tag"):
             tag_a = "0" * len(tag_a)
 
-        ok_a, rec_a_bases = classical_auth.verify_bases("alice", payload_a, tag_a)
-        ok_b, rec_b_bases = classical_auth.verify_bases("bob", payload_b, tag_b)
+        ok_a, rec_a_bases = classical_auth.verify_bases("alice", payload_a, tag_a, session_id=session_id, counter=1)
+        ok_b, rec_b_bases = classical_auth.verify_bases("bob", payload_b, tag_b, session_id=session_id, counter=2)
 
         if not (ok_a and ok_b):
             auth_ok = False
@@ -199,19 +207,23 @@ def run_bb84(n, eve=False, eve_fraction=1.0, noise_rate=0.0, tamper_mitm=None):
     if config.ENABLE_CLASSICAL_AUTH and auth_ok and sample_size:
         a_sample_bits = [a_bits[i] for i in sample_idx]
         b_sample_bits = [b_bits[i] for i in sample_idx]
-        payload_sa, tag_sa = classical_auth.sign_sample("alice", sample_idx, a_sample_bits)
-        payload_sb, tag_sb = classical_auth.sign_sample("bob", sample_idx, b_sample_bits)
+        payload_sa, tag_sa = classical_auth.sign_sample("alice", sample_idx, a_sample_bits, session_id=session_id, counter=3)
+        payload_sb, tag_sb = classical_auth.sign_sample("bob", sample_idx, b_sample_bits, session_id=session_id, counter=4)
         auth_tags["sample_alice"] = tag_sa
         auth_tags["sample_bob"] = tag_sb
 
-        # Simulate MITM tampering on sample bits if requested
+        # Simulate MITM tampering on sample bits if requested (valid JSON modification)
         if tamper_mitm and tamper_mitm.get("tamper_sample"):
-            payload_sa = bytearray(payload_sa)
-            payload_sa[len(payload_sa) // 2] ^= 0x01
-            payload_sa = bytes(payload_sa)
+            try:
+                s_dict = json.loads(payload_sa.decode("utf-8"))
+                if s_dict.get("bits"):
+                    s_dict["bits"][0] = 1 - s_dict["bits"][0]
+                    payload_sa = json.dumps(s_dict, separators=(",", ":")).encode("utf-8")
+            except Exception:
+                payload_sa = b'{"idx":[0],"bits":[1]}'
 
-        ok_sa, _, _ = classical_auth.verify_sample("alice", payload_sa, tag_sa)
-        ok_sb, _, _ = classical_auth.verify_sample("bob", payload_sb, tag_sb)
+        ok_sa, _, _ = classical_auth.verify_sample("alice", payload_sa, tag_sa, session_id=session_id, counter=3)
+        ok_sb, _, _ = classical_auth.verify_sample("bob", payload_sb, tag_sb, session_id=session_id, counter=4)
         if not (ok_sa and ok_sb):
             auth_ok = False
             auth_error = "Sample announcement HMAC verification failed (man-in-the-middle detected)"
@@ -233,21 +245,29 @@ def run_bb84(n, eve=False, eve_fraction=1.0, noise_rate=0.0, tamper_mitm=None):
 
 
 def table_rows(result, limit=16):
-    """First `limit` qubits as dict rows for the protocol table in the UI."""
+    """First `limit` qubits as dict rows for the protocol table in the UI.
+
+    Only shows bits for sampled indices or non-sifted positions. Key positions
+    (sifted but unsampled) are masked with '?' so raw key material never leaks.
+    """
     rows = []
+    sample_set = set(result.get("sample_idx", []))
+    sifted_set = set(result.get("sifted", []))
+    key_set = set(result.get("key_idx", [i for i in sifted_set if i not in sample_set]))
     for i in range(min(limit, result["n"])):
         match = result["a_bases"][i] == result["b_bases"][i]
+        is_key = i in key_set
         row = {
             "i": i,
-            "alice_bit": result["a_bits"][i],
+            "alice_bit": "?" if is_key else result["a_bits"][i],
             "alice_basis": basis_name(result["a_bases"][i]),
-            "state": state_name(result["a_bits"][i], result["a_bases"][i]),
+            "state": "?" if is_key else state_name(result["a_bits"][i], result["a_bases"][i]),
             "eve_basis": basis_name(result["e_bases"][i]) if result["intercepted"][i] else None,
-            "eve_bit": result["e_bits"][i] if result["intercepted"][i] else None,
+            "eve_bit": "?" if is_key else (result["e_bits"][i] if result["intercepted"][i] else None),
             "bob_basis": basis_name(result["b_bases"][i]),
-            "bob_bit": result["b_bits"][i],
+            "bob_bit": "?" if is_key else result["b_bits"][i],
             "match": match,
-            "error": bool(match and result["a_bits"][i] != result["b_bits"][i]),
+            "error": None if is_key else bool(match and result["a_bits"][i] != result["b_bits"][i]),
         }
         rows.append(row)
     return rows

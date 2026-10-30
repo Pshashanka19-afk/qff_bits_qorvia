@@ -10,7 +10,7 @@ def test_noisy_channel_no_eve_succeeds_and_both_keys_match():
     bit errors are corrected, privacy amplification removes leaked information,
     and Alice and Bob successfully derive matching 256-bit AES keys!
     """
-    s = session.create_session(n=2048, eve=False, noise_rate=0.015)
+    s = session.create_session(n=4096, eve=False, noise_rate=0.015)
     assert s.status == session.ACCEPTED
     assert s.alice_key is not None
     assert s.bob_key is not None

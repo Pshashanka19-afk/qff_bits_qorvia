@@ -13,7 +13,7 @@
 >
 > **Quantum Whisper** answers these questions by turning a full Qiskit BB84 simulation into an end-to-end authenticated messaging workflow. Built from the ground up with **HMAC-SHA256 classical authentication**, **realistic Qiskit Aer noise modeling**, **adaptive Cascade error reconciliation**, and **2-universal Toeplitz privacy amplification**, it proves that physical laws make better secrets than unproven mathematical assumptions.
 
-> ⚠️ **Honest Academic Disclaimer:** *This is an educational Qiskit Aer circuit simulation running on classical hardware, not a physical single-photon optical fiber link. See "Security model and limitations".*
+>  **Honest Academic Disclaimer:** *This is an educational Qiskit Aer circuit simulation running on classical hardware, not a physical single-photon optical fiber link. See "Security model and limitations".*
 
 ![Accepted session with a delivered message](docs/screenshots/s_delivered.png)
 
@@ -50,7 +50,7 @@ The 11% value is a commonly cited asymptotic bound for BB84 (Shor and Preskill, 
 
 **Method:** real BB84 runs at several values of f (Experiment Lab tab, or `python scripts/measure.py`).
 
-**Results from one development run** (Python 3.12, Qiskit 2.6.1, Aer 0.18.2; numbers change every run, so re-run and paste your own):
+**Results from development runs** (Python 3.14.6, Qiskit 2.6.1, Aer 0.18.2; numbers change every run, so re-run and paste your own):
 
 | Run | Status | Sifted | Sample | Mismatches | QBER |
 |---|---|---|---|---|---|
@@ -74,20 +74,24 @@ An optional Qiskit Aer noise model simulates physical channel and measurement im
 - If threshold is set too low: Honest noisy sessions suffer high false-rejection rates (false alarms).
 - If threshold is set too high: Eavesdroppers intercepting a small fraction of qubits can slip through undetected.
 
+**Measured Acceptance Rate vs Channel Noise (Python 3.14.6):**
+- **n = 2048**: 0.0% noise: 100% accepted (avg 578b key); 1.0% noise: 100% accepted (avg 423b key); 1.5% noise: 70% accepted (avg 323b key); 2.0% noise: 40% accepted (avg 310b key); ≥ 2.5% noise: 0% accepted (safe abort: L < 256).
+- **n = 4096**: 0.0% noise: 100% accepted (avg 1254b key); 1.0% noise: 100% accepted (avg 900b key); 2.0% noise: 100% accepted (avg 582b key); 3.0% noise: 40% accepted (avg 328b key); ≥ 4.0% noise: 0% accepted (safe abort).
+
 Generated plots (in `docs/screenshots/`, generated via `python scripts/generate_noise_plots.py`):
 - `plot_qber_vs_noise.png`: QBER scaling with channel noise in an honest session.
-- `plot_false_rejection.png`: False rejection rate vs noise rate (25 trials per point), illustrating the sharp transition around ~7% noise.
+- `plot_false_rejection.png`: Full-session false rejection rate vs noise rate (n=2048, 20 trials per point). Shows that while raw QBER crosses 11% around ~7% noise, post-processing privacy amplification requires $L \ge 256$ bits, establishing an operational cutoff around ~2.2% noise for $n=2048$ (~3.5% for $n=4096$).
 - `plot_qber_vs_eve_noisy.png`: Additive effect of fixed channel noise (3%) and Eve interception fraction $f$.
 
 ## Security model and limitations
-**Trust model.** Alice's and Bob's devices are trusted. The quantum channel is untrusted: tampering shows up as errors. The classical channel may be read by Eve, but is authenticated using HMAC-SHA256 (pre-shared key) so tampering causes immediate rejection.
+**Trust model.** Alice's and Bob's devices are trusted. The quantum channel is untrusted: tampering shows up as errors. The classical channel may be read by Eve, but is authenticated using HMAC-SHA256 (with a demo pre-shared secret; real QKD uses Wegman-Carter) so tampering causes immediate rejection.
 
 **This demo does not provide:**
-- Physical photons, fibre, detectors or photon loss. A perfect single-photon source is assumed (real sources can leak via photon-number-splitting).
+- Physical photons, fibre, detectors or photon loss. A perfect single-photon source is assumed.
 - Protection against detector side channels.
-- **Authentication of the classical channel (Task A):** Educational simulation using HMAC-SHA256 with a pre-shared key. Real QKD requires information-theoretic authentication (Wegman-Carter). If classical messages are altered, verification fails and the session is rejected.
+- **Authentication of the classical channel (Task A):** Educational simulation using HMAC-SHA256 with a demo pre-shared secret and session-bound labels. Real QKD requires information-theoretic authentication (Wegman-Carter). If classical messages are altered, verification fails and the session is rejected.
 - A finite-key security analysis.
-- **Post-Processing Pipeline (Task C):** Educational simulation of standard BB84 post-processing (Cascade-style binary parity search reconciliation, 64-bit verification tag, and universal Toeplitz hash privacy amplification subtracting leaked parity bits and Shannon entropy $N \cdot h(\text{QBER})$). This demonstrates the pipeline conceptually, but is not a full finite-key composable security proof. HKDF-SHA256 is used as the final key derivation step.
+- **Post-Processing Pipeline (Task C):** Educational simulation of standard BB84 post-processing (Cascade error reconciliation with recursive back-tracking, 64-bit verification tag, and universal Toeplitz hash privacy amplification subtracting leaked parity bits and Shannon entropy $N \cdot h(\text{QBER})$). This demonstrates the pipeline conceptually, but is not a full finite-key composable security proof. HKDF-SHA256 is used as the final key derivation step.
 - Information-theoretic message security: AES-256-GCM is computationally secure.
 - Real eavesdroppers: Eve is simulated by our code.
 
@@ -95,7 +99,7 @@ Safe failure is built in: a high QBER rejects the session even for a small sampl
 
 ## Setup and run (Windows PowerShell)
 ```powershell
-cd path\to\qff_bits_Qorvia
+cd path\to\qff_bits_qorvia
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -109,10 +113,12 @@ Add `?fast` to the URL to shorten animations, `?nointro` to skip the intro.
 
 ## Project structure
 ```
-qorvia/        Python core: config, bb84, eve, keyderive, crypto, session, experiments, server (Flask routes)
+qorvia/        Python core: config, bb84, classical_auth, postprocessing, eve, keyderive, crypto, session, experiments, server (Flask routes)
 web/           index.html, css/style.css, js/ (api, characters, stage, lab, intro, main)
 tests/         pytest suite (BB84, crypto, sessions, API)
-scripts/       measure.py (real numbers), ui_smoke_test.py (optional browser test)
+scripts/       measure.py (real numbers), generate_noise_plots.py, ui_smoke_test.py
+docs/          demo_script.md, screenshots/
+```
 docs/          demo_script.md, screenshots/
 ```
 

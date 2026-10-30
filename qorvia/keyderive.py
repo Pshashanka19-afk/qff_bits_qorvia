@@ -41,5 +41,8 @@ def derive_key(bits):
 
 def fingerprint(key):
     """Short label (8 hex chars) so the UI can show Alice's and Bob's keys match
-    WITHOUT showing the key. It is an HMAC of a fixed label, not the key itself."""
-    return hmac.new(key, b"qorvia-fingerprint", hashlib.sha256).hexdigest()[:8]
+    WITHOUT showing the key. Uses HKDF to derive a separate key for the fingerprint
+    to maintain strict cryptographic key separation."""
+    fp_key = HKDF(algorithm=hashes.SHA256(), length=16,
+                  salt=None, info=b"qorvia-fingerprint-v1").derive(key)
+    return fp_key.hex()[:8]

@@ -79,7 +79,7 @@ Q.lab = (function () {
     const rows = d.table.map(function (r) {
       const row = [r.i, r.alice_bit, r.alice_basis, r.state];
       if (withEve) row.push(r.eve_basis === null ? "—" : r.eve_basis, r.eve_bit === null ? "—" : r.eve_bit);
-      row.push(r.bob_basis, r.bob_bit, r.match ? "yes" : "no", r.error ? "ERROR" : (r.match ? "ok" : "—"));
+      row.push(r.bob_basis, r.bob_bit, r.match ? "yes" : "no", r.alice_bit === "?" ? "— (key)" : (r.error ? "ERROR" : (r.match ? "ok" : "—")));
       return row;
     });
     table($("protocol-table"), heads, rows, function (i) { const r = d.table[i]; return r.error ? "err" : r.match ? "match" : ""; });

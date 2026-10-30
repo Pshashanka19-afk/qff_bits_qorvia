@@ -34,6 +34,14 @@ def test_sign_and_verify_bases():
     ok_bad, _ = classical_auth.verify_bases("alice", bytes(tampered_payload), tag)
     assert ok_bad is False
 
+    # Valid JSON with flipped digit still fails HMAC
+    import json
+    parsed = json.loads(payload.decode("utf-8"))
+    parsed[0] ^= 1
+    tampered_valid_json = json.dumps(parsed, separators=(",", ":")).encode("utf-8")
+    ok_json_tamper, _ = classical_auth.verify_bases("alice", tampered_valid_json, tag)
+    assert ok_json_tamper is False
+
 
 def test_sign_and_verify_sample():
     idx = [2, 5, 7]

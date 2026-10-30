@@ -93,3 +93,15 @@ def test_experiment_endpoint(client):
 @pytest.mark.parametrize("body", [{"n": 5000}, {"fractions": [2]}, {"repeats": 99}, {"fractions": "all"}])
 def test_experiment_validation(client, body):
     assert post(client, "/api/experiment", body).status_code == 400
+
+
+def test_method_not_allowed_returns_json(client):
+    r = client.put("/api/session", json={})
+    assert r.status_code == 405
+    assert r.is_json
+    assert r.get_json()["error"] == "METHOD_NOT_ALLOWED"
+
+
+def test_favicon_endpoint(client):
+    r = client.get("/favicon.ico")
+    assert r.status_code == 204

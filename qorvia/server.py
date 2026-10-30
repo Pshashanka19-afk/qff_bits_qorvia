@@ -31,6 +31,16 @@ def _locked(e):
     return jsonify({"error": "SESSION_NOT_ACCEPTED", "message": str(e)}), 409
 
 
+@app.errorhandler(405)
+def _method_not_allowed(e):
+    return jsonify({"error": "METHOD_NOT_ALLOWED", "message": "Method not allowed"}), 405
+
+
+@app.get("/favicon.ico")
+def favicon():
+    return ("", 204)
+
+
 @app.get("/")
 def index():
     return send_from_directory(WEB_DIR, "index.html")

@@ -5,13 +5,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Qorvia · Quantum Whisper</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◈</text></svg>">
   <link rel="stylesheet" href="/web/css/style.css">
 </head>
 
 <body data-view="story" data-eve="off">
 
-  <div id="sim-banner">SIMULATION: not a physical quantum link. Eve is simulated by our code. The classical channel is
-    assumed to be authenticated.</div>
+  <div id="sim-banner">SIMULATION: not a physical quantum link. Eve is simulated by our code. Classical channel uses HMAC with a demo pre-shared secret (real QKD uses Wegman-Carter with a securely provisioned key).</div>
 
   <!-- ============ INTRO (skippable) ============ -->
   <div id="intro" class="intro" aria-label="Intro">
@@ -205,8 +205,7 @@
             <tr>
               <td>Classical channel</td>
               <td>For secrecy: no. For authenticity: yes</td>
-              <td>Eve may read it but must not modify or impersonate it. <b>This demo assumes that and does not
-                  implement authentication.</b></td>
+              <td>Eve may read it but must not modify or impersonate it. <b>Simulated using HMAC-SHA256 with a demo pre-shared secret; real QKD uses Wegman-Carter polynomial MACs with a securely provisioned key.</b></td>
             </tr>
             <tr>
               <td>The simulator</td>
@@ -223,9 +222,9 @@
               attacks.</li>
             <li>No detector side-channels (for example blinding attacks).</li>
             <li>The 11% abort threshold is a commonly cited asymptotic bound used as a demo parameter. There is no
-              finite-key security analysis.</li>
-            <li>No authentication of the classical channel, so a man-in-the-middle could defeat a real deployment.</li>
-            <li>HKDF-SHA256 is a practical key-derivation step. It is not provable privacy amplification.</li>
+              finite-key composable security proof.</li>
+            <li>Classical channel authentication is simulated using HMAC-SHA256 with a demo pre-shared secret; real QKD requires information-theoretic Wegman-Carter polynomial MACs.</li>
+            <li>Privacy amplification uses an asymptotic-style Shannon entropy estimate and leaked parities subtraction via 2-universal Toeplitz hashing, rather than a full finite-key security proof. HKDF-SHA256 is the final key extraction step.</li>
             <li>Messages use AES-256-GCM, which gives computational security, not information-theoretic security.</li>
             <li>Measurement outcomes come from a pseudo-random simulator. Eve is code we wrote.</li>
           </ul>
@@ -255,9 +254,24 @@
             <td>Simulated attacker</td>
           </tr>
           <tr>
+            <td>Classical channel authentication</td>
+            <td>HMAC-SHA256 with demo pre-shared secret</td>
+            <td>Computational authentication (real QKD uses Wegman-Carter)</td>
+          </tr>
+          <tr>
+            <td>Error reconciliation</td>
+            <td>Cascade with recursive back-tracking</td>
+            <td>Classical error correction with exact parity leakage tracking</td>
+          </tr>
+          <tr>
+            <td>Privacy amplification</td>
+            <td>2-Universal Toeplitz hashing (Shannon entropy &amp; parities subtracted)</td>
+            <td>Asymptotic-style information distillation</td>
+          </tr>
+          <tr>
             <td>Key derivation</td>
             <td>HKDF-SHA256</td>
-            <td>Practical stand-in for privacy amplification</td>
+            <td>Uniform symmetric key extraction</td>
           </tr>
           <tr>
             <td>Message encryption</td>
@@ -269,11 +283,12 @@
       <div class="card">
         <h3>The protocol in one paragraph</h3>
         <p>Alice encodes random bits in randomly chosen bases (Z or X) on single qubits. Bob measures in his own random
-          bases. They publicly compare <i>bases only</i> and keep the positions where the bases matched (sifting, about
-          half). They reveal a random sample of the kept bits and compute the error rate (QBER). If an eavesdropper
+          bases. Over an authenticated classical channel, they compare bases and keep positions where bases matched (sifting, about
+          half). They reveal a random sample to compute the error rate (QBER). If an eavesdropper
           measured the qubits, wrong-basis guesses disturb them and the QBER rises to about 25% for full interception.
-          Above the threshold the key is thrown away. Otherwise the remaining bits are turned into a 256-bit key and
-          used with AES-256-GCM. BB84 only distributes the key. It does not encrypt the message.</p>
+          Above the 11% threshold, the key is thrown away. Otherwise, channel errors are corrected via Cascade reconciliation with back-tracking,
+          Eve's information and leaked parities are removed via Toeplitz privacy amplification, and the resulting bits are derived into a 256-bit key
+          used with AES-256-GCM. BB84 only distributes the key. It does not encrypt the message directly.</p>
       </div>
     </section>
 

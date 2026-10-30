@@ -35,6 +35,7 @@ class Session:
     alice_key: Optional[bytes] = field(default=None, repr=False)
     bob_key: Optional[bytes] = field(default=None, repr=False)
     fingerprints: Optional[dict] = None
+    msg_counter: int = 0
 
 
 @dataclass
@@ -50,6 +51,8 @@ class Message:
 
 _SESSIONS = {}
 _MESSAGES = {}
+MAX_STORED_SESSIONS = 500
+MAX_STORED_MESSAGES = 1000
 
 
 def process_reconciliation_and_pa(result, session_id="s_default", tamper_mitm=None):
@@ -68,7 +71,7 @@ def process_reconciliation_and_pa(result, session_id="s_default", tamper_mitm=No
 
     tamper_parities = bool(tamper_mitm and tamper_mitm.get("tamper_parities"))
     rec_ok, corrected_bob, leaked_bits, rec_err = postprocessing.reconcile_bits(
-        a_bits, b_bits, qber, secret=config.AUTH_SECRET, tamper_parities=tamper_parities
+        a_bits, b_bits, qber, secret=config.AUTH_SECRET, tamper_parities=tamper_parities, session_id=session_id
     )
     result["leaked_bits"] = leaked_bits
     result["reconciled"] = True
@@ -137,8 +140,16 @@ def decide(result):
 
 
 def create_session(n=config.N_DEFAULT, eve=False, eve_fraction=1.0, noise_rate=0.0, tamper_mitm=None):
-    session_id = "s_" + secrets.token_hex(4)
-    result = bb84.run_bb84(n, eve=eve, eve_fraction=eve_fraction, noise_rate=noise_rate, tamper_mitm=tamper_mitm)
+    # 128-bit session ID with collision retry and storage cap
+    while True:
+        session_id = "s_" + secrets.token_hex(16)
+        if session_id not in _SESSIONS:
+            break
+    if len(_SESSIONS) >= MAX_STORED_SESSIONS:
+        oldest = next(iter(_SESSIONS))
+        _SESSIONS.pop(oldest, None)
+
+    result = bb84.run_bb84(n, eve=eve, eve_fraction=eve_fraction, noise_rate=noise_rate, tamper_mitm=tamper_mitm, session_id=session_id)
 
     # Post-processing pipeline (Reconciliation & Privacy Amplification)
     # Only run postprocessing if classical authentication passed, sample is large enough to trust,
@@ -170,7 +181,7 @@ def get_session(session_id):
 
 
 def public_view(s):
-    """Everything the browser may see. No keys, no unsampled bits."""
+    """Everything the browser may see. No keys, no unsampled key bits (masked with '?')."""
     r = s.result
     return {
         "session_id": s.id, "status": s.status, "reason": s.reason,
@@ -226,10 +237,15 @@ def send_message(session_id, sender, text):
     if not isinstance(text, str) or not 1 <= len(text) <= config.MAX_MESSAGE_CHARS:
         raise ValueError("message must be 1 to %d characters" % config.MAX_MESSAGE_CHARS)
     send_key, _ = _keys_for(s, sender)
-    aad = ("%s|%s" % (s.id, sender)).encode()
+    counter = s.msg_counter
+    s.msg_counter += 1
+    aad = ("%s|%s|seq=%d" % (s.id, sender, counter)).encode()
     sealed = crypto.encrypt(send_key, text, aad)
-    m = Message(id="m_" + secrets.token_hex(4), session_id=s.id, sender=sender,
+    m = Message(id="m_" + secrets.token_hex(16), session_id=s.id, sender=sender,
                 nonce=sealed["nonce"], ciphertext=sealed["ciphertext"], tag=sealed["tag"], aad=aad)
+    if len(_MESSAGES) >= MAX_STORED_MESSAGES:
+        oldest_msg = next(iter(_MESSAGES))
+        _MESSAGES.pop(oldest_msg, None)
     _MESSAGES[m.id] = m
     return {"message_id": m.id, "sender": sender, "nonce_hex": m.nonce.hex(),
             "ciphertext_hex": m.ciphertext.hex(), "tag_hex": m.tag.hex()}

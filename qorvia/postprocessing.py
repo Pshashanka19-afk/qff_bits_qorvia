@@ -2,10 +2,10 @@
 
 Educational implementation of the post-processing pipeline:
 1. Sifting & parameter estimation (performed in bb84.py).
-2. Reconciliation: Binary parity-search (Cascade-style) over non-sampled sifted bits.
+2. Reconciliation: Binary parity-search (Cascade with recursive back-tracking) over non-sampled sifted bits.
    Alice and Bob exchange parity bits (HMAC-authenticated) to locate and correct bit errors.
    Counts exact bits leaked.
-3. Key verification: 64-bit verification tag comparison to guarantee no undetected bit errors.
+3. Key verification: 64-bit verification tag comparison makes undetected residual errors extremely unlikely (~2^-64).
 4. Privacy amplification: Universal Toeplitz hashing compressing key down to
    L = N_corrected - leaked_bits - N_corrected * h(QBER) - security_margin.
 5. Key derivation: HKDF-SHA256 converts the amplified key into the 256-bit AES key.
@@ -33,9 +33,12 @@ def toeplitz_hash(bits: list[int], out_len: int, seed: bytes) -> list[int]:
     Matrix size is (out_len x in_len).
     T[i, j] = v[out_len - 1 - i + j], where v is an (in_len + out_len - 1) random bit vector.
     """
+    if out_len <= 0:
+        raise ValueError("out_len must be positive")
     n_in = len(bits)
-    if out_len <= 0 or n_in == 0:
+    if n_in == 0:
         return []
+
     # Deterministic pseudo-random seed known to both Alice and Bob
     seed_int = int.from_bytes(hashlib.sha256(seed).digest()[:8], "big")
     rng = np.random.default_rng(seed_int)
@@ -55,8 +58,10 @@ def reconcile_bits(
     qber: float,
     secret: Optional[bytes] = None,
     tamper_parities: bool = False,
+    session_id: Optional[str] = None,
+    max_passes: Optional[int] = None,
 ) -> Tuple[bool, list[int], int, Optional[str]]:
-    """Perform binary parity search (Cascade-style) reconciliation over sifted key bits.
+    """Perform Cascade reconciliation with recursive back-tracking over sifted key bits.
 
     Bob flips discordant bits until his key matches Alice's.
     Every parity sent over the classical channel is authenticated with HMAC-SHA256
@@ -73,88 +78,122 @@ def reconcile_bits(
 
     corrected_bob = list(bob_bits)
     leaked_bits = 0
+    seq_counter = 100
 
     # Determine initial block size k roughly inverse to error rate
     if qber > 0:
-        k = max(4, min(64, int(math.ceil(0.73 / qber))))
+        k = max(16, min(48, int(math.ceil(0.73 / max(qber, 0.005)))))
     else:
         k = 32
 
-    # Multi-pass Cascade refinement: adaptive block size schedule (k, 2k, k, k//2, 8)
-    base_k = max(12, min(36, k))
-    block_sizes = [base_k, base_k * 2, base_k, max(8, base_k // 2), 8]
+    # Progressive doubling block sizes with refinement
+    block_sizes = [k, k * 2, k * 4, k * 8, max(8, k // 2)]
+    if max_passes is not None:
+        block_sizes = block_sizes[:max_passes]
+
+    passes_blocks = []
+
+    def binary_search_error(sub: list[int], pass_label: str) -> Tuple[int, int, Optional[str]]:
+        """Binary search inside a discordant block to locate the single error bit."""
+        nonlocal seq_counter
+        sub_leaks = 0
+        curr = list(sub)
+        while len(curr) > 1:
+            mid = len(curr) // 2
+            left_sub = curr[:mid]
+            p_a_left = sum(alice_bits[idx] for idx in left_sub) % 2
+            p_b_left = sum(corrected_bob[idx] for idx in left_sub) % 2
+
+            seq_counter += 1
+            lbl = f"alice_sub_{pass_label}_{len(curr)}_{mid}"
+            sub_payload, sub_tag = classical_auth.sign_parities(
+                lbl, [p_a_left], secret, session_id=session_id, counter=seq_counter
+            )
+            sub_ok, sub_rec = classical_auth.verify_parities(
+                lbl, sub_payload, sub_tag, secret, session_id=session_id, counter=seq_counter
+            )
+            if not sub_ok:
+                return -1, sub_leaks, "Parity search HMAC authentication failed"
+
+            sub_leaks += 1
+            if sub_rec[0] != p_b_left:
+                curr = left_sub
+            else:
+                curr = curr[mid:]
+        return curr[0], sub_leaks, None
+
     for pass_idx, block_size in enumerate(block_sizes):
         if pass_idx == 0:
             perm = list(range(n))
         else:
-            # Deterministic permutation for subsequent passes
             prng = random.Random(1337 + pass_idx * 101)
             perm = list(range(n))
             prng.shuffle(perm)
 
-        # Break permuted indices into blocks
         blocks = [perm[i : i + block_size] for i in range(0, n, block_size)]
+        passes_blocks.append(blocks)
 
-        # Collect block parities
         a_parities = [sum(alice_bits[idx] for idx in blk) % 2 for blk in blocks]
         b_parities = [sum(corrected_bob[idx] for idx in blk) % 2 for blk in blocks]
 
-        # Authenticate Alice's announced block parities
-        payload, tag = classical_auth.sign_parities(f"alice_pass{pass_idx}", a_parities, secret)
+        seq_counter += 1
+        lbl = f"alice_pass{pass_idx}"
+        payload, tag = classical_auth.sign_parities(
+            lbl, a_parities, secret, session_id=session_id, counter=seq_counter
+        )
         if tamper_parities:
             payload = bytearray(payload)
             payload[0] ^= 0x01
             payload = bytes(payload)
 
-        ok, rec_parities = classical_auth.verify_parities(f"alice_pass{pass_idx}", payload, tag, secret)
+        ok, rec_parities = classical_auth.verify_parities(
+            lbl, payload, tag, secret, session_id=session_id, counter=seq_counter
+        )
         if not ok:
             return False, corrected_bob, leaked_bits, "Reconciliation parities HMAC authentication failed (MITM detected)"
 
         leaked_bits += len(blocks)
 
-        # For each block with parity mismatch, binary search to find and fix an error
+        # For each block with parity mismatch, locate and fix an error
         for blk_i, (pa, pb) in enumerate(zip(rec_parities, b_parities)):
             if pa != pb:
-                # Odd number of errors in this block -> binary search
-                sub = blocks[blk_i]
-                while len(sub) > 1:
-                    mid = len(sub) // 2
-                    left_sub = sub[:mid]
-                    p_a_left = sum(alice_bits[idx] for idx in left_sub) % 2
-                    p_b_left = sum(corrected_bob[idx] for idx in left_sub) % 2
-
-                    # Authenticate sub-block parity
-                    sub_payload, sub_tag = classical_auth.sign_parities(
-                        f"alice_sub_{pass_idx}_{blk_i}_{len(sub)}", [p_a_left], secret
-                    )
-                    sub_ok, sub_rec = classical_auth.verify_parities(
-                        f"alice_sub_{pass_idx}_{blk_i}_{len(sub)}", sub_payload, sub_tag, secret
-                    )
-                    if not sub_ok:
-                        return False, corrected_bob, leaked_bits, "Parity search HMAC authentication failed"
-
-                    leaked_bits += 1
-                    if sub_rec[0] != p_b_left:
-                        sub = left_sub
-                    else:
-                        sub = sub[mid:]
-
-                # Located single error index
-                err_idx = sub[0]
+                err_idx, lk, err_msg = binary_search_error(blocks[blk_i], f"p{pass_idx}_b{blk_i}")
+                if err_msg:
+                    return False, corrected_bob, leaked_bits, err_msg
+                leaked_bits += lk
                 corrected_bob[err_idx] ^= 1
 
-        # Early exit if corrected_bob matches alice_bits before running further passes
-        if corrected_bob == alice_bits:
-            break
+                # Cascade back-tracking through earlier passes
+                queue = [err_idx]
+                while queue:
+                    curr_err = queue.pop(0)
+                    for p_prev in range(pass_idx):
+                        for prev_i, prev_blk in enumerate(passes_blocks[p_prev]):
+                            if curr_err in prev_blk:
+                                pa_prev = sum(alice_bits[idx] for idx in prev_blk) % 2
+                                pb_prev = sum(corrected_bob[idx] for idx in prev_blk) % 2
+                                if pa_prev != pb_prev:
+                                    err_prev, lk_prev, b_err_msg = binary_search_error(
+                                        prev_blk, f"bt_p{p_prev}_b{prev_i}"
+                                    )
+                                    if b_err_msg:
+                                        return False, corrected_bob, leaked_bits, b_err_msg
+                                    leaked_bits += lk_prev
+                                    corrected_bob[err_prev] ^= 1
+                                    queue.append(err_prev)
 
-    # Key verification step: 64-bit verification hash
+    # Key verification step: 64-bit verification tag
     VERIFY_HASH_BITS = 64
     alice_bytes = hashlib.sha256(bytes(alice_bits)).digest()[:8]
     bob_bytes = hashlib.sha256(bytes(corrected_bob)).digest()[:8]
 
-    # Authenticate verification tag
-    v_payload, v_tag = classical_auth.sign_parities("alice_verify", list(alice_bytes), secret)
-    v_ok, rec_v_bytes = classical_auth.verify_parities("alice_verify", v_payload, v_tag, secret)
+    seq_counter += 1
+    v_payload, v_tag = classical_auth.sign_parities(
+        "alice_verify", list(alice_bytes), secret, session_id=session_id, counter=seq_counter
+    )
+    v_ok, rec_v_bytes = classical_auth.verify_parities(
+        "alice_verify", v_payload, v_tag, secret, session_id=session_id, counter=seq_counter
+    )
     if not v_ok:
         return False, corrected_bob, leaked_bits, "Key verification HMAC authentication failed"
 
@@ -181,6 +220,9 @@ def amplify_privacy(
 
     Returns: (amplified_alice, amplified_bob, final_len, error_message)
     """
+    if qber >= 0.5:
+        return None, None, 0, f"QBER {qber:.1%} >= 50% is uncorrectable; session aborted safely."
+
     n = len(alice_bits)
     h_q = binary_entropy(qber)
     eve_info = int(math.ceil(n * h_q))

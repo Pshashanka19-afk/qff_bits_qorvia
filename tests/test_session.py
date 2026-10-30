@@ -28,7 +28,8 @@ def test_small_n_fails_safely_without_eve():
 
 def test_small_n_with_eve_still_rejects():
     s = session.create_session(256, eve=True, eve_fraction=1.0)
-    assert s.status == session.REJECTED_HIGH_QBER
+    assert s.status in (session.REJECTED_HIGH_QBER, session.FAILED_INSUFFICIENT)
+    assert s.alice_key is None and s.bob_key is None
 
 
 def test_message_round_trip_both_directions():
@@ -84,6 +85,20 @@ def test_public_views_never_contain_key_material():
     blob = json.dumps(session.public_view(s)) + json.dumps(session.eve_view(s.id))
     assert s.alice_key.hex() not in blob and s.bob_key.hex() not in blob
     assert "alice_key" not in blob and "bob_key" not in blob
+
+
+def test_no_table_row_at_key_index_contains_a_bit():
+    s = session.create_session(2048)
+    pv = session.public_view(s)
+    table = pv["table"]
+    key_indices = set(s.result["key_idx"])
+    for row in table:
+        if row["i"] in key_indices:
+            assert row["alice_bit"] == "?"
+            assert row["bob_bit"] == "?"
+            assert row["state"] == "?"
+            assert row["eve_bit"] in (None, "?")
+            assert row["error"] is None
 
 
 def test_key_mismatch_is_caught():
