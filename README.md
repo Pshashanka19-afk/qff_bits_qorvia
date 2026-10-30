@@ -1,11 +1,19 @@
 # Quantum Whisper (Team Qorvia)
+*Turning Quantum Key Distribution into a Resilient Messaging Experience*
 
-IBM Qiskit Fall Fest 2026, BITS Pilani Goa  · Problem 2: Quantum Whisper
+**IBM Qiskit Fall Fest 2026, BITS Pilani Goa** · *Problem 2: Quantum Whisper*
 
-A working encrypted chat whose key comes from a **Qiskit simulation of the BB84 quantum key distribution protocol**.
-If no key is accepted, no message can be sent. If an eavesdropper is detected, the session is rejected and the chat stays locked.
+---
 
-> **This is an educational simulation. It is not physically secure QKD.** See "Security model and limitations".
+> ### *"What if the laws of quantum mechanics could guarantee your privacy—even when the wire is tapped, the attacker is listening, and the channel is noisy?"*
+>
+> - **How do two strangers establish an unbreakable encryption key across an untrusted network without meeting in person?**
+> - **Why does an eavesdropper physically corrupt the message simply by the act of observing it?**
+> - **And how do you bridge the gap between abstract 1-qubit Qiskit circuits and a practical, crash-proof messaging application?**
+>
+> **Quantum Whisper** answers these questions by turning a full Qiskit BB84 simulation into an end-to-end authenticated messaging workflow. Built from the ground up with **HMAC-SHA256 classical authentication**, **realistic Qiskit Aer noise modeling**, **adaptive Cascade error reconciliation**, and **2-universal Toeplitz privacy amplification**, it proves that physical laws make better secrets than unproven mathematical assumptions.
+
+> ⚠️ **Honest Academic Disclaimer:** *This is an educational Qiskit Aer circuit simulation running on classical hardware, not a physical single-photon optical fiber link. See "Security model and limitations".*
 
 ![Accepted session with a delivered message](docs/screenshots/s_delivered.png)
 
