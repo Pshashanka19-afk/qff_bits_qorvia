@@ -1,8 +1,7 @@
-# NOTES: original work vs third-party (required by the submission rules)
+# NOTES: original work vs third-party
 
-**Fill in / confirm before submitting. Be exact; judges read this.**
 
-## Written during the hackathon (29-31 Oct 2026)
+## Written during the hackathon 
 - Python core in `qorvia/`:
   - `bb84.py`: BB84 simulation with AerSimulator and depolarizing/readout noise model
   - `classical_auth.py`: HMAC-SHA256 classical channel authentication (Task A)
@@ -16,7 +15,7 @@
 - Web interface in `web/` (HTML, CSS, JavaScript, SVG characters, intro, charts, noise slider, stats)
 - Scripts and docs in `scripts/` (`measure.py`, `generate_noise_plots.py`, `ui_smoke_test.py`) and `docs/`
 
-## AI assistance (disclose honestly)
+## AI assistance 
 - Code and documents in this repository were produced with the help of an AI assistant and then run, reviewed, and tested by the author.
 
 ## Third-party libraries (not our code)
