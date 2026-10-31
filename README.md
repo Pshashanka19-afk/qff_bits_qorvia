@@ -5,7 +5,7 @@
 ** P Shashanka**
 ** AMC Engineering College**
 **team:Qorvia**
-**Solo**
+**(Solo)**
 
  **Live Interactive Demo:** [https://qff-bits-qorvia-4.onrender.com](https://qff-bits-qorvia-4.onrender.com)  
 
