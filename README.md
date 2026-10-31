@@ -131,7 +131,7 @@ docs/          demo_script.md, screenshots/
 ## Original work vs third-party
 See [NOTES.md](NOTES.md). Libraries: Qiskit, Qiskit Aer, cryptography, Flask, pytest. All illustrations are our own SVG drawings. Code was written with AI assistance and tested by the author (details in NOTES.md).
 
-## References (verify exact details before citing)
+## References 
 BB84 Foundation:
 C. H. Bennett and G. Brassard, "Quantum cryptography: Public key distribution and coin tossing," in Proceedings of IEEE International Conference on Computers, Systems and Signal Processing, Bangalore, India, 1984, pp. 175–179.
 11% QBER Abort Threshold & Security Proof:
