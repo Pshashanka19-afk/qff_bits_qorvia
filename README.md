@@ -132,6 +132,16 @@ docs/          demo_script.md, screenshots/
 See [NOTES.md](NOTES.md). Libraries: Qiskit, Qiskit Aer, cryptography, Flask, pytest. All illustrations are our own SVG drawings. Code was written with AI assistance and tested by the author (details in NOTES.md).
 
 ## References (verify exact details before citing)
-- C. H. Bennett and G. Brassard (1984), "Quantum cryptography: Public key distribution and coin tossing".
-- P. W. Shor and J. Preskill (2000), "Simple proof of security of the BB84 quantum key distribution protocol", Physical Review Letters.
-- N. Gisin, G. Ribordy, W. Tittel and H. Zbinden (2002), "Quantum cryptography", Reviews of Modern Physics.
+BB84 Foundation:
+C. H. Bennett and G. Brassard, "Quantum cryptography: Public key distribution and coin tossing," in Proceedings of IEEE International Conference on Computers, Systems and Signal Processing, Bangalore, India, 1984, pp. 175–179.
+11% QBER Abort Threshold & Security Proof:
+P. W. Shor and J. Preskill, "Simple proof of security of the BB84 quantum key distribution protocol," Physical Review Letters, vol. 85, no. 2, pp. 441–444, 2000. DOI: 10.1103/PhysRevLett.85.441
+.
+Comprehensive Review on Practical QKD & Intercept-Resend:
+N. Gisin, G. Ribordy, W. Tittel, and H. Zbinden, "Quantum cryptography," Reviews of Modern Physics, vol. 74, no. 1, pp. 145–195, 2002. DOI: 10.1103/RevModPhys.74.145
+.
+Cascade Reconciliation :
+G. Brassard and L. Salvail, "Secret-key reconciliation by public discussion," in Advances in Cryptology — EUROCRYPT '93, Lecture Notes in Computer Science, vol. 765, Springer, 1994, pp. 410–423. DOI: 10.1007/3-540-48285-7_35
+.
+Universal Toeplitz Privacy Amplification:
+C. H. Bennett, G. Brassard, C. Crépeau, and U. M. Maurer, "Generalized privacy amplification," IEEE Transactions on Information Theory, vol. 41, no. 6, pp. 1915–1923, 1995. DOI: 10.1109/18.476316
