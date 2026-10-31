@@ -3,8 +3,7 @@
 
 **IBM Qiskit Fall Fest 2026, BITS Pilani Goa** · *Problem 2: Quantum Whisper*
 
-🚀 **Live Interactive Demo:** [https://qff-bits-qorvia-4.onrender.com](https://qff-bits-qorvia-4.onrender.com)  
-*(⚡ Fast Pitch Review: [https://qff-bits-qorvia-4.onrender.com/?fast](https://qff-bits-qorvia-4.onrender.com/?fast))*
+ **Live Interactive Demo:** [https://qff-bits-qorvia-4.onrender.com](https://qff-bits-qorvia-4.onrender.com)  
 
 ---
 
