@@ -2,6 +2,10 @@
 *Turning Quantum Key Distribution into a Resilient Messaging Experience*
 
 **IBM Qiskit Fall Fest 2026, BITS Pilani Goa** · *Problem 2: Quantum Whisper*
+** P Shashanka**
+** AMC Engineering College**
+**team:Qorvia**
+**Solo**
 
  **Live Interactive Demo:** [https://qff-bits-qorvia-4.onrender.com](https://qff-bits-qorvia-4.onrender.com)  
 
